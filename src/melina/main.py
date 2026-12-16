@@ -7,6 +7,7 @@
 
 # --- Third-Party -------------------------------------------------------------
 from fastapi import FastAPI
+from langchain_nvidia_ai_endpoints import ChatNVIDIA
 from loguru import logger
 from pywa_async import WhatsApp, filters, types
 
@@ -44,6 +45,11 @@ wa = WhatsApp(
     validate_updates=True,
 )
 
+llm = ChatNVIDIA(
+    model=settings.nvidia.default_model,
+    nvidia_api_key=settings.nvidia.api_key.get_secret_value(),
+)
+
 
 # =============================================================================
 # WhatsApp Handlers
@@ -52,12 +58,13 @@ wa = WhatsApp(
 
 @wa.on_message(filters.text)
 async def receive_message(_: WhatsApp, msg: types.Message) -> None:
-    logger.info(
-        "Incoming text | id={} from={} text={!r}",
-        msg.id,
-        msg.from_user.wa_id,
-        msg.text,
+    logger.info("Incoming text | id={} from={}", msg.id, msg.from_user.wa_id)
+    answer = await llm.ainvoke(
+        f"You are Melina, a helpful WhatsApp assistant. "
+        f"Answer the customer's message clearly and concisely.\n\n"
+        f"Customer: {msg.text}"
     )
+    await msg.reply(str(answer.content))
 
 
 # =============================================================================

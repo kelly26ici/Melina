@@ -22,7 +22,7 @@ class MetaSettings(BaseModel):
     verify_token: SecretStr
     app_secret: SecretStr
     base_url: HttpUrl = HttpUrl("https://graph.facebook.com")
-    graph_api_version: str = Field(default="v22.0", pattern=r"^v\d+\.\d+$")
+    graph_api_version: str = Field(default="v27.0", pattern=r"^v\d+\.\d+$")
 
     # -------------------------------------------------------------------------
     # Computed Endpoints

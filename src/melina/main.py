@@ -1,12 +1,13 @@
 # src/melina/main.py
 
-
 # =============================================================================
 # Imports
 # =============================================================================
 
 # --- Third-Party -------------------------------------------------------------
 from fastapi import FastAPI
+from langchain.agents import create_agent
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_nvidia_ai_endpoints import ChatNVIDIA
 from loguru import logger
 from pywa_async import WhatsApp, filters, types
@@ -14,7 +15,6 @@ from pywa_async import WhatsApp, filters, types
 # --- Local -------------------------------------------------------------------
 from melina.config.logger import configure_logging
 from melina.config.settings import get_settings
-
 
 # =============================================================================
 # App Setup
@@ -45,11 +45,24 @@ wa = WhatsApp(
     validate_updates=True,
 )
 
+# Replies use the fast model: the default model was measured at ~63s per reply
+# (2s+ under webhook retry), while this one answers in ~2s.
 llm = ChatNVIDIA(
-    model=settings.nvidia.default_model,
+    model=settings.nvidia.fast_model,
     nvidia_api_key=settings.nvidia.api_key.get_secret_value(),
+    timeout=30,
 )
 
+agent = create_agent(
+    model=llm,
+    tools=[],
+    system_prompt=SystemMessage(
+        content=(
+            "You are Melina, a helpful Whatsapp assistant. "
+            "Answer a customer's message clearly and concisely."
+        )
+    ),
+)
 
 # =============================================================================
 # WhatsApp Handlers
@@ -59,12 +72,13 @@ llm = ChatNVIDIA(
 @wa.on_message(filters.text)
 async def receive_message(_: WhatsApp, msg: types.Message) -> None:
     logger.info("Incoming text | id={} from={}", msg.id, msg.from_user.wa_id)
-    answer = await llm.ainvoke(
-        f"You are Melina, a helpful WhatsApp assistant. "
-        f"Answer the customer's message clearly and concisely.\n\n"
-        f"Customer: {msg.text}"
+
+    result = await agent.ainvoke(
+        {"messages": [HumanMessage(content=msg.text)]}
     )
-    await msg.reply(str(answer.content))
+    ai_message: AIMessage = result["messages"][-1]
+
+    await msg.reply(ai_message.text)
 
 
 # =============================================================================

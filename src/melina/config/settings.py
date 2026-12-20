@@ -17,6 +17,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class MetaSettings(BaseModel):
 
     access_token: SecretStr
+    app_id: str | None = None
     phone_number_id: str = Field(min_length=1)
     waba_id: str = Field(min_length=1)
     verify_token: SecretStr
@@ -68,7 +69,7 @@ class Settings(BaseSettings):
     # Application
     # -------------------------------------------------------------------------
     app_name: str = "melina"
-    environment: Literal["development", "staging", "production"] = "development"
+    environment: Literal["development", "staging", "production"] = "production"
     debug: bool = False
 
     # -------------------------------------------------------------------------

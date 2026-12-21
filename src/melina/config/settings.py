@@ -8,7 +8,6 @@ from typing import Literal
 from pydantic import BaseModel, Field, HttpUrl, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 # =============================================================================
 # Integration Sub-Settings
 # =============================================================================
@@ -41,6 +40,10 @@ class MetaSettings(BaseModel):
 class ComposioSettings(BaseModel):
     api_key: SecretStr
     user_id: str = "melina"
+
+
+class Mem0Settings(BaseModel):
+    api_key: SecretStr
 
 
 class NvidiaSettings(BaseModel):
@@ -77,6 +80,7 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------------------
     meta: MetaSettings
     composio: ComposioSettings
+    mem0: Mem0Settings
     nvidia: NvidiaSettings
 
     # -------------------------------------------------------------------------

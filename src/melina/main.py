@@ -7,13 +7,16 @@
 # --- Third-Party -------------------------------------------------------------
 from fastapi import FastAPI
 from langchain.agents import create_agent
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_nvidia_ai_endpoints import ChatNVIDIA
 from loguru import logger
 from pywa_async import WhatsApp, filters, types
 
+from melina.agents.memory import create_memory_tools
+
 # --- Local -------------------------------------------------------------------
 from melina.config.logger import configure_logging
+from melina.config.prompts import SYSTEM_PROMPT
 from melina.config.settings import get_settings
 
 # =============================================================================
@@ -45,24 +48,13 @@ wa = WhatsApp(
     validate_updates=True,
 )
 
-# Replies use the fast model: the default model was measured at ~63s per reply
-# (2s+ under webhook retry), while this one answers in ~2s.
 llm = ChatNVIDIA(
     model=settings.nvidia.fast_model,
     nvidia_api_key=settings.nvidia.api_key.get_secret_value(),
     timeout=30,
 )
 
-agent = create_agent(
-    model=llm,
-    tools=[],
-    system_prompt=SystemMessage(
-        content=(
-            "You are Melina, a helpful Whatsapp assistant. "
-            "Answer a customer's message clearly and concisely."
-        )
-    ),
-)
+TOOLS = create_memory_tools(user_id=msg.from_user.wa.id)
 
 # =============================================================================
 # WhatsApp Handlers
@@ -73,12 +65,12 @@ agent = create_agent(
 async def receive_message(_: WhatsApp, msg: types.Message) -> None:
     logger.info("Incoming text | id={} from={}", msg.id, msg.from_user.wa_id)
 
-    result = await agent.ainvoke(
-        {"messages": [HumanMessage(content=msg.text)]}
-    )
-    ai_message: AIMessage = result["messages"][-1]
+    agent = create_agent(model=llm, tools=TOOLS)
 
-    await msg.reply(ai_message.text)
+    response = await agent.ainvoke({"messages": [HumanMessage(content=msg.text)]})
+    ai_message = response["messages"][-1].content
+
+    await msg.reply(ai_message)
 
 
 # =============================================================================

@@ -12,6 +12,16 @@ import sys
 # --- Third-Party -------------------------------------------------------------
 from loguru import logger
 
+# =============================================================================
+# FILTER GET/healthz
+# =============================================================================
+
+
+class _HealthzFilter(logging.filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        return not ("/healthz" in msg and "200" in msg)
+
 
 # =============================================================================
 # Stdlib Logging Bridge
@@ -36,7 +46,7 @@ class InterceptHandler(logging.Handler):
                 break
             frame = frame.f_back
             depth += 1
-
+        logging.getLogger("uvicorn.access").addFilter(_HealthzFilter())
         logger.opt(depth=depth, exception=record.exc_info).log(
             level, record.getMessage()
         )
@@ -68,6 +78,8 @@ def configure_logging(*, debug: bool = False, serialize: bool = False) -> None:
         level=level,
         force=True,
     )
+
+    logging.getLogger("uvicorn.access").addFilter(_HealthzFilter())
 
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         uv_logger = logging.getLogger(name)

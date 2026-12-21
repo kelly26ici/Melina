@@ -94,7 +94,7 @@ async def receive_message(_: WhatsApp, msg: types.Message) -> None:
     except Exception:
         logger.exception("Failed handling message | id={} from {}", msg.id, user_id)
         await msg.reply(
-            "Something went wrong on our end. Please try again, if the error persists, be sure our maintainers are working on it"
+            "Something went wrong on our end. Please try again. If the error persists, our maintainers are working on it."
         )
         if settings.debug:
             raise

@@ -7,14 +7,13 @@
 # --- Third-Party -------------------------------------------------------------
 from fastapi import FastAPI
 from langchain.agents import create_agent
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import HumanMessage
 from langchain_nvidia_ai_endpoints import ChatNVIDIA
 from loguru import logger
 from pywa_async import WhatsApp, filters, types
 
-from melina.agents.memory import create_memory_tools
-
 # --- Local -------------------------------------------------------------------
+from melina.agents.memory import create_memory_tools
 from melina.config.logger import configure_logging
 from melina.config.prompts import SYSTEM_PROMPT
 from melina.config.settings import get_settings
@@ -22,6 +21,8 @@ from melina.config.settings import get_settings
 # =============================================================================
 # App Setup
 # =============================================================================
+
+WA_MAX_TEXT_LEN = 4096
 
 settings = get_settings()
 configure_logging(debug=settings.debug)
@@ -54,7 +55,16 @@ llm = ChatNVIDIA(
     timeout=30,
 )
 
-TOOLS = create_memory_tools(user_id=msg.from_user.wa.id)
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+
+def _chunk_text(text: str, max_len: int = WA_MAX_TEXT_LEN) -> list[str]:
+    """Split long replies to stay within WhatsApp's 4,096-char limit."""
+    return [text[i : i + max_len] for i in range(0, len(text), max_len)]
+
 
 # =============================================================================
 # WhatsApp Handlers
@@ -63,14 +73,31 @@ TOOLS = create_memory_tools(user_id=msg.from_user.wa.id)
 
 @wa.on_message(filters.text)
 async def receive_message(_: WhatsApp, msg: types.Message) -> None:
-    logger.info("Incoming text | id={} from={}", msg.id, msg.from_user.wa_id)
 
-    agent = create_agent(model=llm, tools=TOOLS)
+    user_id = msg.from_user.wa_id
+    logger.info("Incoming text | id={} from={}", msg.id, user_id)
 
-    response = await agent.ainvoke({"messages": [HumanMessage(content=msg.text)]})
-    ai_message = response["messages"][-1].content
+    try:
+        await msg.indicate_typing()
 
-    await msg.reply(ai_message)
+        tools = create_memory_tools(user_id=user_id)
+        agent = create_agent(model=llm, tools=tools, system_prompt=SYSTEM_PROMPT)
+
+        response = await agent.ainvoke({"messages": [HumanMessage(content=msg.text)]})
+        reply_text = response["messages"][-1].text.strip()
+
+        if not reply_text:
+            raise ValueError(f"Agent returned empty reply for message {msg.id}")
+
+        for chunk in _chunk_text(reply_text):
+            await msg.reply(chunk)
+    except Exception:
+        logger.exception("Failed handling message | id={} from {}", msg.id, user_id)
+        await msg.reply(
+            "Something went wrong on our end. Please try again, if the error persists, be sure our maintainers are working on it"
+        )
+        if settings.debug:
+            raise
 
 
 # =============================================================================

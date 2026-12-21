@@ -42,10 +42,6 @@ class ComposioSettings(BaseModel):
     user_id: str = "melina"
 
 
-class Mem0Settings(BaseModel):
-    api_key: SecretStr
-
-
 class NvidiaSettings(BaseModel):
     api_key: SecretStr
     default_model: str = "stepfun-ai/step-5-preview"
@@ -80,7 +76,6 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------------------
     meta: MetaSettings
     composio: ComposioSettings
-    mem0: Mem0Settings
     nvidia: NvidiaSettings
 
     # -------------------------------------------------------------------------

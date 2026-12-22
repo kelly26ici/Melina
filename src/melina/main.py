@@ -4,6 +4,9 @@
 # Imports
 # =============================================================================
 
+# --- Built-in ----------------------------------------------------------------
+import sys
+
 # --- Third-Party -------------------------------------------------------------
 from fastapi import FastAPI
 from langchain.agents import create_agent
@@ -14,7 +17,6 @@ from pywa_async import WhatsApp, filters, types
 
 # --- Local -------------------------------------------------------------------
 from melina.agents.memory import create_memory_tools
-from melina.config.logger import configure_logging
 from melina.config.prompts import SYSTEM_PROMPT
 from melina.config.settings import get_settings
 
@@ -25,7 +27,9 @@ from melina.config.settings import get_settings
 WA_MAX_TEXT_LEN = 4096
 
 settings = get_settings()
-configure_logging(debug=settings.debug)
+
+logger.remove()
+logger.add(sys.stderr, level="DEBUG" if settings.debug else "INFO")
 
 is_prod = settings.environment == "production"
 
